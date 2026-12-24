@@ -1,90 +1,46 @@
-import { useState, useEffect } from 'react';
+import {useEffect,useState} from 'react';
 
-function App() {
-  const [candidates, setCandidates] = useState([]);
-
-  // Fetch candidates from the Node backend
-  const fetchCandidates = async () => {
-    try {
-      const response = await fetch('http://localhost:5000/api/candidates');
-      const data = await response.json();
-      setCandidates(data);
-    } catch (error) {
-      console.error('Error fetching candidates:', error);
-    }
-  };
-
-  useEffect(() => {
-    fetchCandidates();
-  }, []);
-
-  // Handle the INR 6,000 fee transaction
-  const handlePayment = async (id) => {
-    try {
-      await fetch(`http://localhost:5000/api/pay-fee/${id}`, {
-        method: 'POST',
-      });
-      fetchCandidates(); // Refresh the UI after payment
-    } catch (error) {
-      console.error('Payment failed:', error);
-    }
-  };
-
-  return (
-    <div className="min-h-screen p-8 bg-[url('https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=2564&auto=format&fit=crop')] bg-cover bg-fixed bg-center">
-      <div className="max-w-6xl mx-auto">
-        
-        {/* Glass Header */}
-        <header className="mb-12 p-6 rounded-2xl bg-white/5 backdrop-blur-lg border border-white/10 shadow-2xl">
-          <h1 className="text-4xl font-bold tracking-tight bg-gradient-to-r from-gray-100 to-gray-500 bg-clip-text text-transparent">
-            Vikas Skilling B2B Portal
-          </h1>
-          <p className="text-gray-400 mt-2">Corporate Placement & Recruitment Verification</p>
-        </header>
-
-        {/* Candidate Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {candidates.length === 0 ? (
-            <div className="col-span-full p-6 text-center rounded-xl bg-white/5 backdrop-blur-md border border-white/10">
-              <p className="text-gray-400">No candidates available. Awaiting database sync.</p>
-            </div>
-          ) : (
-            candidates.map((candidate) => (
-              <div 
-                key={candidate._id} 
-                className="p-6 rounded-2xl bg-white/5 backdrop-blur-md border border-white/10 shadow-xl hover:bg-white/10 transition-all duration-300"
-              >
-                <h2 className="text-xl font-semibold text-white">{candidate.name}</h2>
-                <p className="text-sm text-gray-400 mb-4">{candidate.skillTrack}</p>
-                
-                <div className="flex justify-between items-center mb-6">
-                  <span className="px-3 py-1 text-xs font-medium rounded-full bg-green-500/20 text-green-300 border border-green-500/30">
-                    {candidate.status}
-                  </span>
-                  <span className="text-sm font-medium text-gray-300">
-                    Risk: {candidate.riskScore}%
-                  </span>
-                </div>
-
-                {candidate.placementFeePaid ? (
-                  <button disabled className="w-full py-2 rounded-lg bg-gray-800 text-gray-500 font-medium cursor-not-allowed border border-gray-700">
-                    Fee Paid (Verified)
-                  </button>
-                ) : (
-                  <button 
-                    onClick={() => handlePayment(candidate._id)}
-                    className="w-full py-2 rounded-lg bg-white text-black font-semibold hover:bg-gray-200 transition-colors shadow-[0_0_15px_rgba(255,255,255,0.3)]"
-                  >
-                    Pay ₹6,000 Fee
-                  </button>
-                )}
-              </div>
-            ))
-          )}
-        </div>
-      </div>
-    </div>
-  );
+const money=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(n);
+const statusName={Enrolled:'Enrolled',Certified:'Certified',Placed:'Placed',Retained_3_Months:'Retained 3 months'};
+const fields=[['learners','Cohort size'],['placementRate','Placement rate (%)'],['collectionRate','Fee collection (%)'],['trainingCost','Training cost per learner (₹)'],['fixedCost','Fixed programme cost (₹)'],['grants','Grant funding (₹)'],['sponsorship','Sponsorship (₹)']];
+const defaults={learners:100,placementRate:60,collectionRate:80,trainingCost:8500,fixedCost:100000,grants:500000,sponsorship:150000};
+const limits={learners:[1,1e5],placementRate:[0,100],collectionRate:[0,100],trainingCost:[0,1e7],fixedCost:[0,1e10],grants:[0,1e10],sponsorship:[0,1e10]};
+async function request(path,body){
+ const res=await fetch('/api'+path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const data=await res.json().catch(()=>({error:'API returned an invalid response'}));
+ if(!res.ok)throw new Error(data.error||'Request failed');
+ return data;
 }
-
-export default App;
+function Metric({name,value,sub}){return <article className="metric"><p>{name}</p><strong>{value}</strong><small>{sub}</small></article>}
+function Funding({onError}){
+ const [inputs,setInputs]=useState(defaults),[output,setOutput]=useState(null),[loading,setLoading]=useState(false),[dirty,setDirty]=useState(false);
+ useEffect(()=>{let active=true;request('/scenario').then(x=>{if(active){setInputs(x.inputs);setOutput(x.result)}}).catch(e=>{if(active)onError(e.message)});return()=>{active=false}},[onError]);
+ async function calculate(e){e.preventDefault();setLoading(true);try{const x=await request('/scenario',Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,Number(v)])));setOutput(x.result);setDirty(false);}catch(err){onError(err.message)}finally{setLoading(false)}}
+ return <section className="panel funding"><div className="section-head"><div><div className="label">02 / Funding planner</div><h2>Plan a sustainable cohort.</h2><p>Test funding mixes using editable, illustrative assumptions. This is not an audited financial forecast.</p></div><span className="tag">Scenario tool</span></div>
+ <div className="fund-grid"><form onSubmit={calculate}><div className="inputs">{fields.map(([key,label])=><label key={key}>{label}<input required type="number" step="1" min={limits[key][0]} max={limits[key][1]} value={inputs[key]} onChange={e=>{setInputs(prev=>({...prev,[key]:e.target.value}));setDirty(true)}}/></label>)}</div><button className="primary" disabled={loading}>{loading?'Calculating…':'Calculate forecast'}</button></form>
+ <div className="forecast" aria-live="polite">{output?<><p className="label">PROJECTED BALANCE {dirty?'· RECALCULATE TO UPDATE':''}</p><strong className={output.balance<0?'negative':''}>{money(output.balance)}</strong><p>{output.placed} projected placements · {output.collected} fee collections</p><div className="bars"><div><span>Income</span><b>{money(output.revenue)}</b></div><div className="bar"><span style={{width:Math.min(100,output.revenue/Math.max(1,output.revenue,output.costs)*100)+'%'}}/></div><div><span>Cost</span><b>{money(output.costs)}</b></div><div className="bar cost"><span style={{width:Math.min(100,output.costs/Math.max(1,output.revenue,output.costs)*100)+'%'}}/></div></div><dl><div><dt>Placement fees (simulated)</dt><dd>{money(output.feeRevenue)}</dd></div><div><dt>Grants + sponsorship</dt><dd>{money(output.diversifiedRevenue)}</dd></div><div><dt>Cost coverage</dt><dd>{output.coverage===null?'No costs':output.coverage+'%'}</dd></div><div><dt>Break-even fee collections</dt><dd>{output.breakEvenFees} {output.breakEvenPossible?'':'(not feasible)'}</dd></div></dl></>:<p>Loading financial model…</p>}</div></div>
+ <p className="note">Forecast formula: floor(learners × placement rate) → floor(placements × collection rate) × ₹6,000 + grants + sponsorship − training and fixed costs. No actual revenue or real grants are reported.</p></section>
+}
+function Candidate({c,onSimulate,busy}){
+ const eligible=['Placed','Retained_3_Months'].includes(c.status);
+ return <article className="candidate"><div className="candidate-head"><div><small>{c.id} · SYNTHETIC</small><h3>{c.name}</h3><p>{c.skillTrack}</p></div><span className="status">{statusName[c.status]}</span></div>
+ <div className="support"><div><span>Support priority</span><b className={'risk '+c.support.band.toLowerCase()}>{c.support.band} · {c.support.points}/100</b></div><div className="progress"><span className={c.support.band.toLowerCase()} style={{width:c.support.points+'%'}}/></div><details><summary>Why this score?</summary><ul>{c.support.reasons.map(r=><li key={r.label}>{r.label} <b>{r.points}/{r.maximum}</b></li>)}</ul><p>Review manually; never determine admission or placement from this score.</p></details></div>
+ <button className={c.feeSimulated?'verified':'secondary'} disabled={busy||!eligible||c.feeSimulated} onClick={()=>onSimulate(c.id)}>{c.feeSimulated?'Simulation recorded':eligible?'Simulate ₹6,000 fee':'Fee not eligible'}</button></article>;
+}
+export default function App(){
+ const [data,setData]=useState(null),[error,setError]=useState(''),[msg,setMsg]=useState(''),[status,setStatus]=useState(''),[band,setBand]=useState(''),[busy,setBusy]=useState(false);
+ useEffect(()=>{let active=true;request('/candidates').then(x=>active&&setData(x)).catch(err=>active&&setError(err.message));return()=>{active=false}},[]);
+ async function mutate(path,body){setBusy(true);setError('');try{const x=await request(path,body);setData(await request('/candidates'));setMsg(x.realPayment===false?'Simulation recorded. No money transferred.':'Demo reset to the initial synthetic cohort.');}catch(err){setError(err.message)}finally{setBusy(false)}}
+ const s=data?.summary;
+ const candidates=(data?.candidates||[]).filter(c=>(!status||c.status===status)&&(!band||c.support.band===band));
+ return <><header><div className="brand"><span className="brandmark">V</span><div><b>VIKAS</b><small>SKILLING & SUSTAINABILITY</small></div></div><nav><a href="#cohort">Cohort</a><a href="#funding">Funding planner</a></nav><span className="badge"><i/> v2.0.0 · Demo</span></header>
+ <main><section className="hero"><div><div className="eyebrow">PROGRAMME INTELLIGENCE / 01</div><h1>Build skills.<br/>Build <em>lasting futures.</em></h1><p>Track the journey from enrolment to placement, identify learners who may need support, and model a more resilient funding mix.</p><a className="primary" href="#cohort">Explore demo cohort ↓</a></div><div className="hero-art" aria-hidden="true"><div className="hero-disc"><span>01</span><strong>Grow<br/>with<br/>purpose.</strong><small>HUMAN DEVELOPMENT / 2026</small></div><div className="hero-caption"><b>100%</b> synthetic data<br/>No payments processed</div></div></section>
+ {error&&<div className="alert" role="alert">Could not complete the request: {error} <button onClick={()=>setError('')}>Dismiss</button></div>}{msg&&<div className="notice" role="status">{msg}<button onClick={()=>setMsg('')}>Dismiss</button></div>}
+ <section aria-label="Cohort indicators" className="metrics"><Metric name="Demo learners" value={s?.total??'…'} sub="Synthetic programme"/><Metric name="Placed / retained" value={s?.placed??'…'} sub="Placement-stage learners"/><Metric name="High support priority" value={s?.highSupport??'…'} sub="Manual outreach suggested"/><Metric name="Simulated fee total" value={s?money(s.simulatedRevenue):'…'} sub="Not actual revenue"/></section>
+ <section id="cohort" className="panel"><div className="section-head"><div><div className="label">01 / Cohort directory</div><h2>Every learner counts.</h2><p>Support scores are transparent rules, not trained or validated predictions.</p></div><button className="textbtn" disabled={busy} onClick={()=>{if(confirm('Reset all simulated fee records? (No real money involved.)'))mutate('/demo-reset',{confirmReset:true})}}>Reset demo</button></div>
+ <div className="filters"><label>Progress<select value={status} onChange={e=>setStatus(e.target.value)}><option value="">All stages</option>{Object.entries(statusName).map(([v,n])=><option value={v} key={v}>{n}</option>)}</select></label><label>Support priority<select value={band} onChange={e=>setBand(e.target.value)}><option value="">All priorities</option>{['Low','Medium','High'].map(v=><option key={v}>{v}</option>)}</select></label><p>{candidates.length} learners shown</p></div>
+ {data?<div className="candidate-grid">{candidates.length?candidates.map(c=><Candidate key={c.id} c={c} busy={busy} onSimulate={id=>mutate('/simulate-fee/'+id,{confirmSimulation:true})}/>):<p>No synthetic learners match those filters.</p>}</div>:<p>{error?'Demo service unavailable. Start the API.':'Loading synthetic cohort…'}</p>}
+ <p className="note">A simulated fee can only be recorded for an eligible placement. It changes in-memory demo data only; no payment gateway or bank details are connected.</p></section>
+ <div id="funding"><Funding onError={setError}/></div>
+ <footer><span>VIKAS · Sustainable Funding Models for NGOs</span><span>Independent academic prototype • v2.0.0</span></footer></main></>
+}
