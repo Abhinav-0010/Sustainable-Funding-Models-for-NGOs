@@ -3,7 +3,7 @@
 A local academic prototype for skilling programmes: employer placement-fee **simulation**, learner progress and support indicators, and cohort funding scenarios. Built on the existing Vikas React + Express concept. This version uses eight explicitly fictional learner records; there is no payment processing, live Mongo access, production authentication or real NGO/customer data. No accuracy or investment claims are made.
 
 ## Run
-Requires Node.js 22+ (tested with Node 24) and npm.
+Requires Node.js 22.12+ or Node 24 (tested with Node 24) and npm.
 
 ```bash
 npm --prefix server ci
